@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="420" viewBox="0 0 980 420">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .title { font-size: 14px; font-weight: 600; }
+    .table { font-size: 13px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+    .sub { font-size: 11px; fill: #59636e; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+    .col { font-size: 11.5px; fill: #24292f; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+    .label { font-size: 12px; fill: #424a53; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+    .lane { font-size: 12.5px; font-weight: 600; fill: #424a53; }
+    .group { font-size: 12px; font-weight: 600; fill: #59636e; }
+    .note { font-size: 12px; fill: #59636e; }
+    .edge { fill: none; stroke: #6e7781; stroke-width: 1.5; }
+    .back { fill: none; stroke: #6e7781; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .box { stroke-width: 1.5; }
+    .code { fill: #ddf4ff; stroke: #54aeff; }
+    .store { fill: #dafbe1; stroke: #4ac26b; }
+    .card { fill: #ffffff; stroke: #4ac26b; }
+    .ext { fill: #fff8c5; stroke: #d4a72c; }
+    .process { fill: none; stroke: #8c959f; stroke-width: 1.2; stroke-dasharray: 6 4; }
+    .rule { stroke: #d0d7de; stroke-width: 1; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6e7781"/>
+    </marker>
+  </defs>
+  <rect width="980" height="420" rx="8" fill="#ffffff"/>
+
+  <!-- SQLite -->
+  <rect class="box store" x="20" y="40" width="210" height="360" rx="10"/>
+  <text class="title" x="125" y="64" text-anchor="middle">bookings.db</text>
+  <rect class="box card" x="36" y="80" width="178" height="132" rx="6"/>
+  <text class="table" x="50" y="100">bookings</text>
+  <line class="rule" x1="36" y1="108" x2="214" y2="108"/>
+  <text class="col" x="50" y="126">id, status</text>
+  <text class="col" x="50" y="144">start_utc, end_utc</text>
+  <text class="col" x="50" y="162">event_id</text>
+  <text class="col" x="50" y="180">version</text>
+  <text class="col" x="50" y="198">synced_version</text>
+  <rect class="box card" x="36" y="266" width="178" height="76" rx="6"/>
+  <text class="table" x="50" y="286">busy_times</text>
+  <line class="rule" x1="36" y1="294" x2="214" y2="294"/>
+  <text class="col" x="50" y="312">start_utc</text>
+  <text class="col" x="50" y="330">end_utc</text>
+  <text class="note" x="125" y="366" text-anchor="middle">available_slots() skips</text>
+  <text class="note" x="125" y="382" text-anchor="middle">slots that overlap these</text>
+
+  <!-- background task -->
+  <rect class="process" x="270" y="40" width="440" height="360" rx="10"/>
+  <text class="group" x="284" y="62">Background task in the API process, every 10 s</text>
+
+  <text class="lane" x="290" y="90">1. Push changed bookings</text>
+  <rect class="box code" x="290" y="104" width="180" height="52" rx="8"/>
+  <text class="title" x="380" y="126" text-anchor="middle">Pending rows</text>
+  <text class="sub" x="380" y="144" text-anchor="middle">version ≠ synced_version</text>
+  <rect class="box code" x="510" y="100" width="180" height="96" rx="8"/>
+  <text class="title" x="600" y="123" text-anchor="middle">Send to Google</text>
+  <text class="sub" x="600" y="143" text-anchor="middle">confirmed → events.insert</text>
+  <text class="sub" x="600" y="159" text-anchor="middle">409 → events.update</text>
+  <text class="sub" x="600" y="175" text-anchor="middle">cancelled → events.delete</text>
+
+  <line class="rule" x1="284" y1="226" x2="696" y2="226" stroke-dasharray="3 3"/>
+
+  <text class="lane" x="290" y="254">2. Pull busy times</text>
+  <rect class="box code" x="290" y="268" width="180" height="72" rx="8"/>
+  <text class="title" x="380" y="290" text-anchor="middle">Keep busy events</text>
+  <text class="sub" x="380" y="309" text-anchor="middle">skip ours and Free</text>
+  <text class="sub" x="380" y="325" text-anchor="middle">one transaction</text>
+  <rect class="box code" x="510" y="268" width="180" height="72" rx="8"/>
+  <text class="title" x="600" y="290" text-anchor="middle">Read the calendar</text>
+  <text class="sub" x="600" y="309" text-anchor="middle">events.list</text>
+  <text class="sub" x="600" y="325" text-anchor="middle">booking window</text>
+
+  <text class="note" x="290" y="370">A failed request leaves the row pending for the next run.</text>
+  <text class="note" x="290" y="388">If the whole sync fails, the wait doubles, up to 300 s.</text>
+
+  <!-- Google -->
+  <rect class="box ext" x="750" y="100" width="210" height="240" rx="10"/>
+  <text class="title" x="855" y="200" text-anchor="middle">Google Calendar</text>
+  <text class="sub" x="855" y="220" text-anchor="middle">Calendar API v3</text>
+  <text class="sub" x="855" y="236" text-anchor="middle">service account,</text>
+  <text class="sub" x="855" y="252" text-anchor="middle">calendar.events scope</text>
+
+  <!-- edges -->
+  <path class="edge" d="M214,130 H286" marker-end="url(#arrow)"/>
+  <path class="edge" d="M470,130 H506" marker-end="url(#arrow)"/>
+  <path class="edge" d="M690,148 H746" marker-end="url(#arrow)"/>
+  <path class="back" d="M510,186 H218" marker-end="url(#arrow)"/>
+  <text class="label" x="392" y="182" text-anchor="middle">synced_version = version sent</text>
+
+  <path class="edge" d="M750,304 H694" marker-end="url(#arrow)"/>
+  <path class="edge" d="M510,304 H474" marker-end="url(#arrow)"/>
+  <path class="edge" d="M290,304 H218" marker-end="url(#arrow)"/>
+</svg>

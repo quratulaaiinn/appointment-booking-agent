@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="720" viewBox="0 0 980 720">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .title { font-size: 15px; font-weight: 600; }
+    .sub { font-size: 12px; fill: #59636e; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+    .label { font-size: 12px; fill: #424a53; }
+    .group { font-size: 12px; fill: #59636e; font-weight: 600; }
+    .edge { fill: none; stroke: #6e7781; stroke-width: 1.5; }
+    .box { stroke-width: 1.5; }
+    .client { fill: #f6f8fa; stroke: #8c959f; }
+    .code { fill: #ddf4ff; stroke: #54aeff; }
+    .mcp { fill: #fbefff; stroke: #c297ff; }
+    .store { fill: #dafbe1; stroke: #4ac26b; }
+    .ext { fill: #fff8c5; stroke: #d4a72c; }
+    .process { fill: none; stroke: #8c959f; stroke-width: 1.2; stroke-dasharray: 6 4; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6e7781"/>
+    </marker>
+  </defs>
+  <rect width="980" height="720" rx="8" fill="#ffffff"/>
+
+  <!-- process boundaries -->
+  <rect class="process" x="228" y="118" width="734" height="222" rx="10"/>
+  <text class="group" x="242" y="137">API process (uvicorn)</text>
+  <rect class="process" x="236" y="368" width="248" height="108" rx="10"/>
+  <text class="group" x="474" y="464" text-anchor="end">separate process</text>
+
+  <!-- clients and external services -->
+  <rect class="box client" x="250" y="30" width="220" height="56" rx="8"/>
+  <text class="title" x="360" y="54" text-anchor="middle">Web chat</text>
+  <text class="sub" x="360" y="73" text-anchor="middle">web/: HTML, CSS, JS</text>
+
+  <rect class="box client" x="520" y="30" width="220" height="56" rx="8"/>
+  <text class="title" x="630" y="54" text-anchor="middle">Business systems</text>
+  <text class="sub" x="630" y="73" text-anchor="middle">staff apps, scripts</text>
+
+  <rect class="box ext" x="790" y="30" width="160" height="56" rx="8"/>
+  <text class="title" x="870" y="54" text-anchor="middle">Google Calendar</text>
+  <text class="sub" x="870" y="73" text-anchor="middle">Calendar API v3</text>
+
+  <rect class="box ext" x="30" y="258" width="170" height="66" rx="8"/>
+  <text class="title" x="115" y="281" text-anchor="middle">Gemini API</text>
+  <text class="sub" x="115" y="299" text-anchor="middle">structured output</text>
+  <text class="sub" x="115" y="315" text-anchor="middle">sees [PHONE] only</text>
+
+  <!-- API process -->
+  <rect class="box code" x="250" y="150" width="490" height="56" rx="8"/>
+  <text class="title" x="495" y="174" text-anchor="middle">FastAPI</text>
+  <text class="sub" x="495" y="193" text-anchor="middle">api.py: POST /chat, /slots, /bookings</text>
+
+  <rect class="box code" x="250" y="262" width="220" height="56" rx="8"/>
+  <text class="title" x="360" y="286" text-anchor="middle">LangGraph agent</text>
+  <text class="sub" x="360" y="305" text-anchor="middle">agent.py, llm.py, dates.py</text>
+
+  <rect class="box code" x="790" y="258" width="160" height="66" rx="8"/>
+  <text class="title" x="870" y="281" text-anchor="middle">Calendar sync</text>
+  <text class="sub" x="870" y="299" text-anchor="middle">calendar_sync.py</text>
+  <text class="sub" x="870" y="315" text-anchor="middle">every 10 s</text>
+
+  <!-- MCP server process -->
+  <rect class="box mcp" x="250" y="382" width="220" height="56" rx="8"/>
+  <text class="title" x="360" y="406" text-anchor="middle">MCP server</text>
+  <text class="sub" x="360" y="425" text-anchor="middle">mcp_server.py, 5 tools</text>
+
+  <!-- shared rules and storage -->
+  <rect class="box code" x="250" y="516" width="490" height="56" rx="8"/>
+  <text class="title" x="495" y="540" text-anchor="middle">Booking service</text>
+  <text class="sub" x="495" y="559" text-anchor="middle">booking.py: slots, rules, transactions</text>
+
+  <path class="box store" d="M405,630 a95,10 0 0,1 190,0 v60 a95,10 0 0,1 -190,0 z"/>
+  <path d="M405,630 a95,10 0 0,0 190,0" fill="none" stroke="#4ac26b" stroke-width="1.5"/>
+  <text class="title" x="500" y="664" text-anchor="middle">bookings.db</text>
+  <text class="sub" x="500" y="682" text-anchor="middle">SQLite, WAL mode</text>
+
+  <path class="box store" d="M30,402 a85,10 0 0,1 170,0 v52 a85,10 0 0,1 -170,0 z"/>
+  <path d="M30,402 a85,10 0 0,0 170,0" fill="none" stroke="#4ac26b" stroke-width="1.5"/>
+  <text class="title" x="115" y="432" text-anchor="middle">checkpoints.db</text>
+  <text class="sub" x="115" y="450" text-anchor="middle">graph state</text>
+
+  <!-- edges -->
+  <path class="edge" d="M440,86 V146" marker-end="url(#arrow)"/>
+  <text class="label" x="450" y="106">POST /chat</text>
+  <path class="edge" d="M690,86 V146" marker-end="url(#arrow)"/>
+  <text class="label" x="700" y="106">REST + X-API-Key</text>
+
+  <path class="edge" d="M360,206 V258" marker-end="url(#arrow)"/>
+  <path class="edge" d="M250,291 H204" marker-end="url(#arrow)"/>
+  <path class="edge" d="M280,318 V354 H115 V388" marker-end="url(#arrow)"/>
+
+  <path class="edge" d="M360,318 V378" marker-end="url(#arrow)"/>
+  <text class="label" x="372" y="358">JSON-RPC over stdio</text>
+  <path class="edge" d="M360,438 V512" marker-end="url(#arrow)"/>
+
+  <path class="edge" d="M690,206 V512" marker-end="url(#arrow)"/>
+  <text class="label" x="700" y="434">REST routes</text>
+
+  <path class="edge" d="M500,572 V616" marker-end="url(#arrow)"/>
+  <text class="label" x="512" y="600">BEGIN IMMEDIATE</text>
+
+  <path class="edge" d="M870,90 V254" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text class="label" x="860" y="232" text-anchor="end">insert, update,</text>
+  <text class="label" x="860" y="247" text-anchor="end">delete, list</text>
+  <path class="edge" d="M870,328 V660 H599" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text class="label" x="735" y="652" text-anchor="middle">pending rows, busy_times</text>
+
+  <!-- legend -->
+  <rect class="box client" x="30" y="530" width="14" height="14" rx="3"/>
+  <text class="label" x="52" y="542">Client</text>
+  <rect class="box code" x="30" y="554" width="14" height="14" rx="3"/>
+  <text class="label" x="52" y="566">This project</text>
+  <rect class="box mcp" x="30" y="578" width="14" height="14" rx="3"/>
+  <text class="label" x="52" y="590">MCP server</text>
+  <rect class="box store" x="30" y="602" width="14" height="14" rx="3"/>
+  <text class="label" x="52" y="614">SQLite file</text>
+  <rect class="box ext" x="30" y="626" width="14" height="14" rx="3"/>
+  <text class="label" x="52" y="638">External API</text>
+</svg>
