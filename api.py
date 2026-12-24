@@ -1,0 +1,114 @@
+import logging
+import secrets
+import sqlite3
+from collections.abc import Iterator
+from contextlib import asynccontextmanager
+from datetime import date, datetime
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.security import APIKeyHeader
+from fastapi.staticfiles import StaticFiles
+
+import booking
+import config
+import db
+from agent import open_agent
+from schemas import Booking, BookingRequest, CancelRequest, ChatReply, ChatRequest, RescheduleRequest
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    conn = db.connect(config.DATABASE_PATH)
+    db.init_db(conn)
+    conn.close()
+    app.state.agent = None
+    if not config.GEMINI_API_KEY:
+        logging.warning("GEMINI_API_KEY is not set, so /chat is off")
+        yield
+        return
+    async with open_agent() as app.state.agent:
+        yield
+
+
+app = FastAPI(title="booking-agent", lifespan=lifespan)
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def require_api_key(key: Annotated[str | None, Depends(api_key_header)]) -> None:
+    # An empty API_KEY keeps the API closed instead of open.
+    if not config.API_KEY or not key or not secrets.compare_digest(key.encode(), config.API_KEY.encode()):
+        raise HTTPException(status_code=401, detail="Missing or invalid API key.")
+
+
+def get_conn() -> Iterator[sqlite3.Connection]:
+    conn = db.connect(config.DATABASE_PATH)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
+
+ERROR_STATUS = {
+    booking.InvalidRequest: 422,
+    booking.SlotUnavailable: 409,
+    booking.BookingNotChangeable: 409,
+    booking.BookingNotFound: 404,
+}
+
+
+@app.exception_handler(booking.BookingError)
+async def booking_error(request: Request, error: booking.BookingError) -> JSONResponse:
+    return JSONResponse(status_code=ERROR_STATUS[type(error)], content={"detail": str(error)})
+
+
+router = APIRouter(dependencies=[Depends(require_api_key)])
+
+
+@router.get("/slots")
+def get_slots(day: date, conn: Conn) -> list[datetime]:
+    return booking.available_slots(conn, day)
+
+
+@router.get("/bookings")
+def day_bookings(day: date, conn: Conn) -> list[Booking]:
+    return booking.day_bookings(conn, day)
+
+
+@router.post("/bookings", status_code=201)
+def create_booking(body: BookingRequest, conn: Conn) -> Booking:
+    return booking.create_booking(conn, body.name, body.phone, body.start)
+
+
+@router.post("/bookings/{booking_id}/cancel")
+def cancel_booking(booking_id: int, body: CancelRequest, conn: Conn) -> Booking:
+    return booking.cancel_booking(conn, booking_id, body.phone)
+
+
+@router.post("/bookings/{booking_id}/reschedule")
+def reschedule_booking(booking_id: int, body: RescheduleRequest, conn: Conn) -> Booking:
+    return booking.reschedule_booking(conn, booking_id, body.phone, body.start)
+
+
+app.include_router(router)
+
+
+# Open to customers, so it has no API key. The agent can only do what its five MCP tools allow.
+@app.post("/chat")
+async def chat(body: ChatRequest, request: Request) -> ChatReply:
+    agent = request.app.state.agent
+    if agent is None:
+        raise HTTPException(status_code=503, detail="Chat is not available right now.")
+    session_id = body.session_id or uuid4()
+    answer = await agent.respond(str(session_id), body.message)
+    return ChatReply(session_id=session_id, **answer.model_dump())
+
+
+app.mount("/", StaticFiles(directory=config.BASE_DIR / "web", html=True))

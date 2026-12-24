@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <!-- Only this site's own files may load, so injected markup cannot run a script. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'">
+  <title>Cedar Family Clinic · Appointments</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="clinic">
+      <div class="brand">
+        <img src="icon.svg" alt="" width="44" height="44">
+        <div>
+          <h1>Cedar Family Clinic</h1>
+          <p>Family medicine</p>
+        </div>
+      </div>
+
+      <dl class="facts">
+        <div>
+          <dt>Open</dt>
+          <dd>Monday to Saturday<br>9:00 AM – 5:00 PM</dd>
+        </div>
+        <div>
+          <dt>Closed</dt>
+          <dd>Sundays</dd>
+        </div>
+        <div>
+          <dt>Visits</dt>
+          <dd>30 minutes, by appointment</dd>
+        </div>
+      </dl>
+
+      <section class="summary" aria-labelledby="summary-title">
+        <h2 id="summary-title">Your appointment</h2>
+        <div id="summary"></div>
+      </section>
+
+      <p class="emergency">In an emergency, call 1122 or go to the nearest hospital.</p>
+    </aside>
+
+    <main class="chat">
+      <header class="chat-head">
+        <img src="icon.svg" alt="" width="40" height="40">
+        <div class="agent">
+          <p class="agent-name">Front desk</p>
+          <p class="agent-note">Automated booking assistant</p>
+        </div>
+        <button id="restart" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg>
+          Start over
+        </button>
+      </header>
+
+      <div id="thread">
+        <div id="messages" role="log" aria-label="Conversation"></div>
+        <p id="status" role="status"><span></span><span></span><span></span><span class="hidden" id="status-text"></span></p>
+      </div>
+
+      <div id="options"></div>
+
+      <form id="composer">
+        <label for="message" class="hidden">Your message</label>
+        <input id="message" type="text" maxlength="500" placeholder="Message the front desk" autocomplete="off" enterkeyhint="send">
+        <button type="submit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+          <span class="hidden">Send</span>
+        </button>
+      </form>
+      <p class="fine-print">All times are Pakistan time.</p>
+    </main>
+  </div>
+</body>
+</html>
