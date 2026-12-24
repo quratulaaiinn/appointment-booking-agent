@@ -16,6 +16,7 @@ import booking
 import config
 import db
 from agent import open_agent
+from calendar_sync import background_sync
 from schemas import Booking, BookingRequest, CancelRequest, ChatReply, ChatRequest, RescheduleRequest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -27,12 +28,13 @@ async def lifespan(app: FastAPI):
     db.init_db(conn)
     conn.close()
     app.state.agent = None
-    if not config.GEMINI_API_KEY:
-        logging.warning("GEMINI_API_KEY is not set, so /chat is off")
-        yield
-        return
-    async with open_agent() as app.state.agent:
-        yield
+    async with background_sync():
+        if not config.GEMINI_API_KEY:
+            logging.warning("GEMINI_API_KEY is not set, so /chat is off")
+            yield
+            return
+        async with open_agent() as app.state.agent:
+            yield
 
 
 app = FastAPI(title="booking-agent", lifespan=lifespan)
