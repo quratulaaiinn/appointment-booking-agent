@@ -202,7 +202,7 @@ async def test_a_new_time_right_after_booking_moves_it(say, conn, working_day):
     assert await say("I want it at 3") == f"Shall I move your visit (booking #1) to {say_day(working_day)} at 3:00 PM?"
 
 
-@pytest.mark.parametrize("message", ["I want it at 3", "book it at 3", "move number 1 to 3"])
+@pytest.mark.parametrize("message", ["I want it at 3", "book it at 3", "move number 1 to 3", "move it to 3"])
 async def test_a_new_time_right_after_cancelling_books_the_same_day(say, conn, working_day, message):
     await say(ALI)
     await say("book it all")

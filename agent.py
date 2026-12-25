@@ -239,6 +239,11 @@ class BookingAgent:
         if not state.get("phone"):
             return Command(goto=END, update={"reply": "What phone number did you book with?"})
         bookings = await self.bookings_of(state["phone"])
+        last = state.get("last_booking")
+        if not bookings and state["intent"] == "reschedule" and last and last["status"] == "cancelled":
+            # "Book me at 3 instead" right after cancelling has nothing left to move. It is a new booking.
+            update: State = {"intent": "book", "booking_id": None, "day": state.get("day") or last["start"][:10]}
+            return Command(goto="find_time", update=update)
         if not bookings:
             reply = "I couldn't find any upcoming visits for that phone number. Is that the number you booked with?"
             return Command(goto=END, update={"reply": reply, "phone": None})
