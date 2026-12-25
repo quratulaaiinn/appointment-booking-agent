@@ -135,7 +135,7 @@ The 170 tests need no network or keys: Gemini is replaced by a fake reader, the 
 
 ## Deployment
 
-The `Dockerfile` builds one container that serves the page, the API and the MCP server on port 7860, running as a non-root user. `GEMINI_API_KEY` and `API_KEY` come from the platform's secrets, never from the image, and `.dockerignore` keeps `.env` and the Google key out of it. Behind a proxy, `/chat` still counts 20 messages a minute per visitor, so one person cannot use up the Gemini quota.
+The `Dockerfile` builds one container that serves the page, the API and the MCP server on the port the platform sets in `PORT` (7860 by default), running as a non-root user. `GEMINI_API_KEY` and `API_KEY` come from the platform's secrets, never from the image, and `.dockerignore` keeps `.env` and the Google key out of it. Behind a proxy, `/chat` still counts 20 messages a minute per visitor, so one person cannot use up the Gemini quota.
 
 ## Limits
 
