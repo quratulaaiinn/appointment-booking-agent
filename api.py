@@ -2,9 +2,11 @@ import asyncio
 import logging
 import secrets
 import sqlite3
+from collections import deque
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from time import monotonic
 from typing import Annotated
 from uuid import uuid4
 
@@ -117,12 +119,39 @@ def health(request: Request, conn: Conn) -> dict:
     return {"status": "ok", "chat": request.app.state.agent is not None, "calendar": bool(config.GOOGLE_CALENDAR_ID)}
 
 
+class RateLimit:
+    """At most `limit` requests from one client in any `seconds`, counted in memory."""
+
+    def __init__(self, limit: int, seconds: float):
+        self.limit = limit
+        self.seconds = seconds
+        self.recent: dict[str, deque[float]] = {}
+
+    def allow(self, client: str, now: float | None = None) -> bool:
+        now = monotonic() if now is None else now
+        if len(self.recent) > 10_000:
+            self.recent = {key: times for key, times in self.recent.items() if times[-1] > now - self.seconds}
+        times = self.recent.setdefault(client, deque())
+        while times and times[0] <= now - self.seconds:
+            times.popleft()
+        if len(times) >= self.limit:
+            return False
+        times.append(now)
+        return True
+
+
+# Every message costs a Gemini call, so one visitor cannot use up the quota.
+chat_limit = RateLimit(20, 60)
+
+
 # Open to customers, so it has no API key. The agent can only do what its five MCP tools allow.
 @app.post("/chat")
 async def chat(body: ChatRequest, request: Request, conn: Conn) -> ChatReply:
     agent = request.app.state.agent
     if agent is None:
         raise HTTPException(status_code=503, detail="Chat is not available right now.")
+    if not chat_limit.allow(request.client.host if request.client else ""):
+        raise HTTPException(status_code=429, detail="Too many messages. Please wait a minute.")
     session_id = body.session_id or uuid4()
     with monitoring.track_turn() as turn:
         answer = await agent.respond(str(session_id), body.message)

@@ -1,8 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
+import api
 import config
-from api import app
+from api import RateLimit, app
 from schemas import AgentReply
 
 ALI = "03001234567"
@@ -121,3 +122,17 @@ def test_stats_need_the_key_and_health_does_not():
         assert health.status_code == 200
         assert health.json() == {"status": "ok", "chat": False, "calendar": False}
 
+
+def test_chat_is_limited_per_client(monkeypatch):
+    monkeypatch.setattr(api, "chat_limit", RateLimit(2, 60))
+    with TestClient(app) as customer:
+        app.state.agent = EchoAgent()
+        codes = [customer.post("/chat", json={"message": "hello"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_rate_limit_window():
+    limit = RateLimit(2, 60)
+    assert [limit.allow("a", now) for now in (0, 1, 2)] == [True, True, False]
+    assert limit.allow("b", 2)
+    assert limit.allow("a", 60.5) and not limit.allow("a", 60.6)

@@ -110,7 +110,7 @@ async function send(text) {
       body: JSON.stringify({ message: text, session_id: chat.sessionId }),
       signal: AbortSignal.timeout(45_000),
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`, { cause: response.status });
     const answer = await response.json();
     const reply = { from: "desk", text: answer.reply, booking: answer.booking };
     show(reply);
@@ -122,7 +122,10 @@ async function send(text) {
   } catch (error) {
     console.error(error);
     line.remove();
-    show({ from: "alert", text: "Your message was not answered. Check your connection and send it again." });
+    const text = error.cause === 429
+      ? "That's a lot of messages in a short time. Please wait a minute, then send it again."
+      : "Your message was not answered. Check your connection and send it again.";
+    show({ from: "alert", text });
     input.value = text;
   }
 
