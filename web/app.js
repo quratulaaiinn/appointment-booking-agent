@@ -122,10 +122,10 @@ async function send(text) {
   } catch (error) {
     console.error(error);
     line.remove();
-    const text = error.cause === 429
+    const notice = error.cause === 429
       ? "That's a lot of messages in a short time. Please wait a minute, then send it again."
       : "Your message was not answered. Check your connection and send it again.";
-    show({ from: "alert", text });
+    show({ from: "alert", text: notice });
     input.value = text;
   }
 
