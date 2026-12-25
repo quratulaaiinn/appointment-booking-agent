@@ -1,0 +1,11 @@
+.env
+google-credentials.json
+.git
+.github
+.venv
+data
+docs
+tests
+__pycache__
+.pytest_cache
+CLAUDE.md
