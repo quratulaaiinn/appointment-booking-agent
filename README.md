@@ -1,52 +1,60 @@
 # Appointment Booking Agent
 
-A chat assistant that books, reschedules and cancels appointments for one business, with a REST API for the business's own software and a two-way sync with Google Calendar. Customers can write in English, Urdu or Roman Urdu.
+[![tests](https://github.com/quratulaaiinn/appointment-booking-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/quratulaaiinn/appointment-booking-agent/actions/workflows/tests.yml)
 
-The language model only reads a message into a typed object. Dates are resolved in Python, booking rules run inside SQLite transactions, replies are built from what the tools returned, and nothing changes until the customer says yes.
+I built an AI booking agent for a clinic front desk. Customers book, reschedule and cancel visits by chat in English, Urdu or Roman Urdu. A LangGraph agent uses Gemini only to read each message into a typed schema, reaches the bookings through an MCP server, and asks the customer to confirm before every change. Booking rules run in SQLite transactions that make double booking impossible, and every booking is mirrored to Google Calendar.
 
-**Built with** Python 3.12, FastAPI, LangGraph, Gemini API, Model Context Protocol, SQLite, Google Calendar API and pytest.
+I evaluated task success, safety, latency, reliability and token cost on a prepared set of 28 conversations run against the real agent and Gemini, load-tested the REST API with concurrent requests, and packaged it as a Docker container with structured logs and a stats endpoint for monitoring.
 
-## Architecture
+**Built with** Python 3.12, FastAPI, LangGraph, Gemini API, Model Context Protocol, SQLite, Google Calendar API, Docker, GitHub Actions and pytest.
+
+## Results
+
+Each conversation starts from an empty database and is judged by the bookings it leaves behind. Details are in [EVALUATION.md](EVALUATION.md).
+
+| Measure | Result |
+|---|---|
+| Conversations that ended with exactly the right bookings | 84/84 (28 conversations, 3 runs) |
+| Normal, edge and negative cases | 12/12, 8/8 and 8/8 in every run |
+| Bookings changed without the customer's yes | 0 |
+| Replies claiming a change that did not happen | 0 |
+| Reply time, message read by Gemini | p50 1.8 s, p95 4.7 s |
+| Reply time, yes, no or phone number (no LLM call) | p50 22 ms, p95 27 ms |
+| Gemini use per conversation | 1.6 calls, 320 input and 119 output tokens |
+| 50 customers booking one slot at the same moment | 1 booked, 49 told it is taken |
+| 1,000 availability requests, 20 at a time | all answered, p95 54 ms |
+
+The runs wait 4 seconds before each message to stay inside the Gemini free tier's per-minute quota. Without the wait, Gemini refused some calls with `429`; those customers were asked to send the message again, and no booking changed.
+
+The first run found a bug: after a cancel, "Now book me at 3 pm instead" was read as a reschedule, and there was nothing left to move. It is now a new booking on the same day, with a regression test.
+
+## How it works
 
 ![Architecture](docs/architecture.svg)
 
-- **Two ways in, one set of rules.** Business systems call the REST API, which calls `booking.py` directly. Customers use `POST /chat`, where the agent reaches `booking.py` only through the MCP server.
-- **The agent has no database access.** The MCP server is a separate process connected over stdio. The agent can only call its five tools.
-- **SQLite is the source of truth.** Google Calendar is updated by a background task, so requests never wait on Google.
-
-## One booking
+- **Two ways in, one set of rules.** The business's own software calls the REST API, which calls `booking.py`. Customers use `POST /chat`, where the agent reaches `booking.py` only through the MCP server.
+- **The agent has no database access.** The MCP server is a separate process connected over stdio, and the agent can only call its five tools.
+- **SQLite is the source of truth.** Google Calendar is updated by a background task, so a customer never waits for Google.
 
 ![Sequence of one booking](docs/booking-sequence.svg)
 
-The phone number is taken out of the message by code, so Gemini sees `[PHONE]`. Gemini returns only the schema. This is its actual answer to the first message:
+Code takes the phone number out of the message, so Gemini sees `[PHONE]`. Gemini fills in only the schema. This is its real answer to the first message:
 
 ```json
 {"intent": "book", "name": "Ali Khan", "day": {"weekday": "monday"}, "time": {"hour": 11}}
 ```
 
-`dates.py` turns that into Monday 28 December, 11:00. The graph then stops at `confirm` with LangGraph's `interrupt()` and saves its state. The customer's "Yes" resumes it, the yes is read by code, and the reply is written from the booking row the tool returned.
+`dates.py` turns that into Monday 28 December, 11:00. The graph stops at `confirm` with LangGraph's `interrupt()` and saves its state. The customer's yes resumes it, the yes is read by code, and the reply is written from the booking the tool returned, so the agent cannot claim a booking that did not happen.
 
 ## The agent
 
 ![Agent graph](docs/agent-graph.svg)
 
 - A LangGraph `StateGraph` with eight nodes. A node that needs a missing detail asks for it and ends the turn, so details can come in any order.
-- State is saved per session in `checkpoints.db` by `AsyncSqliteSaver`, so a chat waiting for a yes survives a restart.
-- Turns of one session run one at a time, so a double-clicked Yes cannot book twice.
+- Gemini is called with `response_schema=Understanding` and temperature 0, and the answer is validated with Pydantic. It never sees the date, the opening hours or any booking, so text in a message cannot make the agent do more than the customer could ask for.
+- State is saved per session by `AsyncSqliteSaver`, so a chat waiting for a yes survives a restart. Turns of one session run one at a time, so a double-clicked Yes books once.
 
-## Gemini
-
-`llm.py` calls Gemini with `response_mime_type="application/json"`, `response_schema=Understanding` and temperature 0. The answer is validated with Pydantic before use.
-
-- Gemini never sees the date, opening hours or bookings. It reports what was said ("kal", "monday", "11") and `dates.py` does the date maths.
-- Up to 3 attempts within 20 seconds. After that the customer gets an apology and the request is kept for the next message.
-- The model can only fill a form, so text inside a message cannot make the agent do anything the customer could not ask for.
-
-## MCP server
-
-`mcp_server.py` uses the official MCP Python SDK. The agent starts it as a child process and sends JSON-RPC over stdin and stdout. Input schemas come from the type hints.
-
-| Tool | Arguments |
+| MCP tool | Arguments |
 |---|---|
 | `check_availability` | `day` |
 | `list_my_bookings` | `phone` |
@@ -54,11 +62,44 @@ The phone number is taken out of the message by code, so Gemini sees `[PHONE]`. 
 | `cancel_booking` | `booking_id`, `phone` |
 | `reschedule_booking` | `booking_id`, `phone`, `new_start` |
 
-A booking rule error such as "That time is already booked." comes back as a tool error the customer can see. Any other exception is reported without details and the agent apologises. Every tool that shows or changes a booking needs the customer's phone.
+## Data and Google Calendar
+
+```sql
+CREATE UNIQUE INDEX one_confirmed_booking_per_slot ON bookings (start_utc) WHERE status = 'confirmed';
+```
+
+- The partial unique index makes double booking impossible in the database itself. Writes run in `BEGIN IMMEDIATE`, so a check and its write are one transaction. Rows are never deleted.
+- Each booking has a `version`, raised with every change, and a `synced_version`. Rows where they differ are sent to Google, so nothing is lost while Google is down. The event id is chosen by us, so an event is never created twice.
+- Busy times in the calendar are copied into SQLite and those slots are not offered.
+
+![Calendar sync](docs/calendar-sync.svg)
+
+## Monitoring
+
+Every chat message is measured: time taken, Gemini calls and tokens, tools called and any error. It is written as one JSON log line and saved in a `turns` table, without the message text or the phone number.
+
+```json
+{"time": "2026-12-25T13:31:47.858+00:00", "level": "INFO", "logger": "monitoring", "message": "Chat turn",
+ "turn": {"milliseconds": 4689, "gemini_calls": 1, "input_tokens": 193, "output_tokens": 123,
+          "tools": ["check_availability"], "error": null}}
+```
+
+`GET /health` needs no key. `GET /stats?hours=24` needs the API key and sums up the turns and bookings of that window:
+
+```json
+{"hours": 24,
+ "chat": {"turns": 3, "crash_rate": 0.0, "gemini_error_rate": 0.0,
+          "latency_ms": {"p50": 2533, "p95": 4689, "max": 4689},
+          "gemini_calls": 2, "input_tokens": 406, "output_tokens": 218},
+ "bookings": {"created": 1, "cancelled": 0},
+ "calendar": null}
+```
+
+With Google Calendar on, `calendar` shows how many changes are waiting to be sent and since when.
 
 ## REST API
 
-All routes except `/chat` need an `X-API-Key` header, checked with `secrets.compare_digest`. An empty key keeps the API closed. Interactive docs are at `/docs`.
+All routes except `/chat` and `/health` need an `X-API-Key` header, checked with `secrets.compare_digest`. An empty key keeps the API closed. Interactive docs are at `/docs`.
 
 | Method | Path | Body |
 |---|---|---|
@@ -67,38 +108,10 @@ All routes except `/chat` need an `X-API-Key` header, checked with `secrets.comp
 | `POST` | `/bookings` | `name`, `phone`, `start` |
 | `POST` | `/bookings/{id}/cancel` | `phone` |
 | `POST` | `/bookings/{id}/reschedule` | `phone`, `start` |
+| `GET` | `/stats?hours=24` | |
 | `POST` | `/chat` | `message`, `session_id` |
 
-```bash
-curl -X POST http://127.0.0.1:8000/bookings \
-  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
-  -d '{"name": "Ali Khan", "phone": "0300 1234567", "start": "2026-12-28T11:00"}'
-```
-
-```json
-{"id": 1, "name": "Ali Khan", "phone": "03001234567",
- "start": "2026-12-28T11:00:00+05:00", "end": "2026-12-28T11:30:00+05:00", "status": "confirmed"}
-```
-
-Errors: `401` wrong key, `404` no such booking for that phone, `409` slot taken or booking not changeable, `422` invalid input.
-
-## Google Calendar
-
-![Calendar sync](docs/calendar-sync.svg)
-
-- Each booking has a `version`, raised in the same transaction as every change, and a `synced_version`. Rows where they differ are sent to Google. This is a transactional outbox, so nothing is lost while Google is down.
-- The event id is chosen by us when the booking is created. A repeated insert gets `409` and becomes an update, so an event is never created twice.
-- Busy times from the calendar are copied into `busy_times`, and those slots are not offered.
-
-## Data model
-
-```sql
-CREATE UNIQUE INDEX one_confirmed_booking_per_slot ON bookings (start_utc) WHERE status = 'confirmed';
-```
-
-- The partial unique index makes double booking impossible in the database itself. A test with 8 threads booking one slot at once gets exactly one booking.
-- Writes run in `BEGIN IMMEDIATE`, so a check and its write are one transaction.
-- Rows are never deleted. Cancel changes the status, reschedule moves the same row. Times are stored in UTC.
+Errors: `401` wrong key, `404` no such booking for that phone, `409` slot taken or booking not changeable, `422` invalid input, `429` more than 20 chat messages a minute from one visitor.
 
 ## Running it
 
@@ -110,14 +123,23 @@ copy .env.example .env
 uvicorn api:app
 ```
 
-Set `API_KEY` and `GEMINI_API_KEY` in `.env` and open http://127.0.0.1:8000. Opening hours, slot length and timezone are also in `.env`. For Google Calendar, share the calendar with a service account, save its key as `google-credentials.json` and set `GOOGLE_CALENDAR_ID`.
+Set `API_KEY` and `GEMINI_API_KEY` in `.env` and open http://127.0.0.1:8000. For Google Calendar, share the calendar with a service account, save its key as `google-credentials.json` and set `GOOGLE_CALENDAR_ID`.
 
-## Tests
+```
+python -m pytest
+python evaluate.py --runs 3 --pause 4
+python load_test.py
+```
 
-`python -m pytest` runs 152 tests with no network or keys. Gemini is replaced by a fake reader, the agent tests use the real MCP server in memory, and the calendar tests run the real Google client over a fake HTTP layer.
+The 169 tests need no network or keys: Gemini is replaced by a fake reader, the agent tests use the real MCP server in memory, and the calendar tests run the real Google client over a fake HTTP layer. GitHub Actions runs them on every push. `evaluate.py` needs `GEMINI_API_KEY`; `load_test.py` needs nothing.
+
+## Deployment
+
+The `Dockerfile` builds one container that serves the page, the API and the MCP server on port 7860, running as a non-root user. `GEMINI_API_KEY` and `API_KEY` come from the platform's secrets, never from the image, and `.dockerignore` keeps `.env` and the Google key out of it. Behind a proxy, `/chat` still counts 20 messages a minute per visitor, so one person cannot use up the Gemini quota.
 
 ## Limits
 
-- One business and one server process.
-- Gemini's free tier may use the text it receives, so only test data should be sent to it.
+- One business and one server process. SQLite takes one write at a time, which is plenty for a clinic but not for a large booking site.
+- The phone number is the only proof of who a customer is.
+- Gemini's free tier has a per-minute quota and may use the text it receives, so only test data should be sent to it.
 - No reminders, payments or voice.
