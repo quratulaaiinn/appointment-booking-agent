@@ -130,6 +130,7 @@ class RateLimit:
     def allow(self, client: str, now: float | None = None) -> bool:
         now = monotonic() if now is None else now
         if len(self.recent) > 10_000:
+            # Forget visitors who have gone quiet, so memory stays small.
             self.recent = {key: times for key, times in self.recent.items() if times[-1] > now - self.seconds}
         times = self.recent.setdefault(client, deque())
         while times and times[0] <= now - self.seconds:
@@ -155,7 +156,11 @@ async def chat(body: ChatRequest, request: Request, conn: Conn) -> ChatReply:
     session_id = body.session_id or uuid4()
     with monitoring.track_turn() as turn:
         answer = await agent.respond(str(session_id), body.message)
-    await asyncio.to_thread(monitoring.save_turn, conn, turn)
+    try:
+        await asyncio.to_thread(monitoring.save_turn, conn, turn)
+    except sqlite3.Error:
+        # The customer still gets the reply. Losing one turn's numbers is better than failing the chat.
+        logging.exception("Could not save the turn")
     return ChatReply(session_id=session_id, **answer.model_dump())
 
 

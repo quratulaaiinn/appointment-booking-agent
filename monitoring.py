@@ -96,8 +96,8 @@ def stats(conn: sqlite3.Connection, hours: int, now: datetime | None = None) -> 
         "hours": hours,
         "chat": {
             "turns": len(turns),
-            "crash_rate": share(turns, "crash"),
-            "gemini_error_rate": share(turns, "gemini"),
+            "crash_rate": error_rate(turns, "crash"),
+            "gemini_error_rate": error_rate(turns, "gemini"),
             "latency_ms": {"p50": percentile(times, 0.5), "p95": percentile(times, 0.95), "max": max(times, default=None)},
             "gemini_calls": sum(row["gemini_calls"] for row in turns),
             "input_tokens": sum(row["input_tokens"] for row in turns),
@@ -114,10 +114,10 @@ def stats(conn: sqlite3.Connection, hours: int, now: datetime | None = None) -> 
     return result
 
 
-def share(turns: list[sqlite3.Row], error: str) -> float | None:
+def error_rate(turns: list[sqlite3.Row], kind: str) -> float | None:
     if not turns:
         return None
-    return round(sum(row["error"] == error for row in turns) / len(turns), 4)
+    return round(sum(row["error"] == kind for row in turns) / len(turns), 4)
 
 
 def percentile(values: list[int], fraction: float) -> int | None:

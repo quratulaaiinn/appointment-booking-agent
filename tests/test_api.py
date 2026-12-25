@@ -1,8 +1,11 @@
+import sqlite3
+
 import pytest
 from fastapi.testclient import TestClient
 
 import api
 import config
+import monitoring
 from api import RateLimit, app
 from schemas import AgentReply
 
@@ -136,3 +139,13 @@ def test_rate_limit_window():
     assert [limit.allow("a", now) for now in (0, 1, 2)] == [True, True, False]
     assert limit.allow("b", 2)
     assert limit.allow("a", 60.5) and not limit.allow("a", 60.6)
+
+
+def test_chat_answers_even_if_its_numbers_cannot_be_saved(monkeypatch):
+    def locked(*args):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(monitoring, "save_turn", locked)
+    with TestClient(app) as customer:
+        app.state.agent = EchoAgent()
+        assert customer.post("/chat", json={"message": "hello"}).status_code == 200
