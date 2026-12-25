@@ -63,14 +63,16 @@ All 28 conversations passed in every run, so no result changed between runs.
 
 A third of the messages never reach Gemini: a yes or no to the confirmation question, or a bare phone number, is handled by code in about 20 ms. Almost all of the time per message is Gemini's. Calling Gemini directly with the same messages took between 0.7 and 4.2 seconds per call, and its answers used no thinking tokens, so the time is the free tier's response time rather than this code.
 
-Load test, `python load_test.py` (uvicorn in its own process, a new database, no Gemini):
+Load test, `python load_test.py` (uvicorn in its own process, a new database, no Gemini, on a laptop, so the times change a little from run to run):
 
 | Test | Result |
 |---|---|
-| 50 customers book the same slot at the same moment | 1 booked, 49 refused with 409 "That time is already booked.", p95 1,663 ms |
-| 200 bookings for different slots, 20 at a time | 200 booked, 80 requests/s, p50 14 ms, p95 1,310 ms |
-| 1,000 availability requests, 20 at a time | 1,000 answered, 556 requests/s, p50 33 ms, p95 54 ms |
+| 50 customers book the same slot at the same moment | 1 booked, 49 refused with 409 "That time is already booked.", p95 2,082 ms |
+| 200 bookings for different slots, 20 at a time | 200 booked, 95 requests/s, p50 52 ms, p95 905 ms |
+| 1,000 availability requests, 20 at a time | 1,000 answered, 315 requests/s, p50 61 ms, p95 90 ms |
 | Slots with more than one confirmed booking afterwards | 0 |
+
+In three runs the same-slot test always ended with exactly 1 booking.
 
 ## 5. Failure analysis
 
@@ -88,7 +90,7 @@ Each time, the SDK had already retried and the customer got "Sorry, I'm having a
 
 - **Quota.** For real traffic, use a paid Gemini tier or a higher quota. A 429 already fails safe, but the customer has to send the message again. `gemini_error_rate` in `/stats` shows when this starts to happen.
 - **Reply time.** Almost all of it is Gemini's, and the slowest 5% of messages take over 4.7 seconds. The page shows a typing indicator, and a paid tier would cut the long tail. The code itself takes about 20 ms per message.
-- **Writes under load.** SQLite takes one write at a time, so 20 bookings in flight at once had a p95 of 1.3 seconds. For one clinic that load never happens. For many businesses, PostgreSQL supports the same partial unique index, so the double booking guarantee would carry over.
+- **Writes under load.** SQLite takes one write at a time, so with 20 bookings in flight at once the slowest 5% waited about 0.9 seconds. For one clinic that load never happens. For many businesses, PostgreSQL supports the same partial unique index, so the double booking guarantee would carry over.
 - **More cases.** Message text is not logged, by design, so new cases have to come from what customers report. Every phrasing that fails becomes a new case in `eval_cases.json`.
 - **Scheduled runs.** Running `evaluate.py` every week with its own key would catch a change in the model behind the `gemini-3.5-flash-lite` name.
 

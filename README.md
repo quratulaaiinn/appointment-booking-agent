@@ -22,7 +22,7 @@ Each conversation starts from an empty database and is judged by the bookings it
 | Reply time, yes, no or phone number (no LLM call) | p50 22 ms, p95 27 ms |
 | Gemini use per conversation | 1.6 calls, 320 input and 119 output tokens |
 | 50 customers booking one slot at the same moment | 1 booked, 49 told it is taken |
-| 1,000 availability requests, 20 at a time | all answered, p95 54 ms |
+| 1,000 availability requests, 20 at a time | all answered, p95 90 ms |
 
 The runs wait 4 seconds before each message to stay inside the Gemini free tier's per-minute quota. Without the wait, Gemini refused some calls with `429`; those customers were asked to send the message again, and no booking changed.
 
@@ -127,11 +127,11 @@ Set `API_KEY` and `GEMINI_API_KEY` in `.env` and open http://127.0.0.1:8000. For
 
 ```
 python -m pytest
-python evaluate.py --runs 3 --pause 4
+python evaluate.py --runs 3
 python load_test.py
 ```
 
-The 169 tests need no network or keys: Gemini is replaced by a fake reader, the agent tests use the real MCP server in memory, and the calendar tests run the real Google client over a fake HTTP layer. GitHub Actions runs them on every push. `evaluate.py` needs `GEMINI_API_KEY`; `load_test.py` needs nothing.
+The 170 tests need no network or keys: Gemini is replaced by a fake reader, the agent tests use the real MCP server in memory, and the calendar tests run the real Google client over a fake HTTP layer. GitHub Actions runs them on every push. `evaluate.py` needs `GEMINI_API_KEY`; `load_test.py` needs nothing.
 
 ## Deployment
 
