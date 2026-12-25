@@ -9,6 +9,7 @@ from mcp import Client
 import booking
 import config
 import mcp_server
+import monitoring
 from agent import BAD_PHONE, FAILED, HELP, STOPPED, TRY_AGAIN, BookingAgent, merge, take_phone, yes_or_no
 from dates import say_day
 from llm import LLMError
@@ -305,6 +306,16 @@ async def test_gemini_failure_keeps_the_request(say):
     await say("book")
     assert await say("gemini is down") == TRY_AGAIN
     assert "What time would suit you?" in await say("that day")
+
+
+async def test_each_turn_records_its_tools_and_errors(say):
+    await say("book")
+    with monitoring.track_turn() as turn:
+        await say("that day")
+    assert turn.tools == ["check_availability"] and turn.error is None
+    with monitoring.track_turn() as turn:
+        await say("gemini is down")
+    assert turn.tools == [] and turn.error == "gemini"
 
 
 @pytest.mark.parametrize("broken", ["create_booking", "upcoming_bookings"])

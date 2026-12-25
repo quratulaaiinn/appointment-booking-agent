@@ -5,7 +5,6 @@ import re
 import sys
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time
-from time import perf_counter
 from typing import Literal, TypedDict
 from weakref import WeakValueDictionary
 
@@ -16,6 +15,7 @@ from langgraph.types import Command, interrupt
 from mcp import Client, StdioServerParameters
 
 import config
+import monitoring
 from dates import closest, last_start, resolve_day, resolve_time, say_day, say_time, say_times
 from llm import LLMError, MessageReader
 from phones import clean_phone
@@ -161,7 +161,6 @@ class BookingAgent:
 
     async def respond(self, session_id: str, message: str) -> AgentReply:
         thread = {"configurable": {"thread_id": session_id}}
-        started = perf_counter()
         # One turn at a time per session, so a double-clicked "yes" cannot run twice.
         async with self.locks.setdefault(session_id, asyncio.Lock()):
             try:
@@ -170,8 +169,8 @@ class BookingAgent:
                 result = await self.graph.ainvoke(turn, thread, version="v2")
             except Exception:
                 logger.exception("Turn failed, session %.8s", session_id)
+                monitoring.record_error("crash")
                 return AgentReply(reply=FAILED)
-        logger.info("Turn done, session %.8s, %d ms", session_id, (perf_counter() - started) * 1000)
         return AgentReply.model_validate(result.interrupts[0].value if result.interrupts else result.value)
 
     async def understand(
@@ -189,6 +188,7 @@ class BookingAgent:
             said = Understanding() if only_phone else await self.reader.read(text, last_reply)
         except LLMError as error:
             logger.warning("Message not read: %s", error)
+            monitoring.record_error("gemini")
             return Command(goto=END, update={**update, "reply": TRY_AGAIN})
 
         update |= merge(state, said, datetime.now(config.TIMEZONE).date())
@@ -353,6 +353,7 @@ class BookingAgent:
         return [Booking.model_validate(item) for item in result["result"]]
 
     async def call(self, tool: str, **arguments) -> dict:
+        monitoring.record_tool(tool)
         result = await self.tools.call_tool(tool, arguments)
         if not result.is_error:
             return result.structured_content

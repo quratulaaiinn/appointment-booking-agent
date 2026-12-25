@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import secrets
 import sqlite3
@@ -7,7 +8,7 @@ from datetime import date, datetime
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
@@ -15,11 +16,14 @@ from fastapi.staticfiles import StaticFiles
 import booking
 import config
 import db
+import monitoring
 from agent import open_agent
 from calendar_sync import background_sync
 from schemas import Booking, BookingRequest, CancelRequest, ChatReply, ChatRequest, RescheduleRequest
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log_handler = logging.StreamHandler()
+log_handler.setFormatter(monitoring.JsonFormatter())
+logging.basicConfig(level=logging.INFO, handlers=[log_handler])
 
 
 @asynccontextmanager
@@ -99,17 +103,30 @@ def reschedule_booking(booking_id: int, body: RescheduleRequest, conn: Conn) -> 
     return booking.reschedule_booking(conn, booking_id, body.phone, body.start)
 
 
+@router.get("/stats")
+def get_stats(conn: Conn, hours: Annotated[int, Query(ge=1, le=24 * monitoring.KEEP_DAYS)] = 24) -> dict:
+    return monitoring.stats(conn, hours)
+
+
 app.include_router(router)
+
+
+@app.get("/health")
+def health(request: Request, conn: Conn) -> dict:
+    conn.execute("SELECT 1")
+    return {"status": "ok", "chat": request.app.state.agent is not None, "calendar": bool(config.GOOGLE_CALENDAR_ID)}
 
 
 # Open to customers, so it has no API key. The agent can only do what its five MCP tools allow.
 @app.post("/chat")
-async def chat(body: ChatRequest, request: Request) -> ChatReply:
+async def chat(body: ChatRequest, request: Request, conn: Conn) -> ChatReply:
     agent = request.app.state.agent
     if agent is None:
         raise HTTPException(status_code=503, detail="Chat is not available right now.")
     session_id = body.session_id or uuid4()
-    answer = await agent.respond(str(session_id), body.message)
+    with monitoring.track_turn() as turn:
+        answer = await agent.respond(str(session_id), body.message)
+    await asyncio.to_thread(monitoring.save_turn, conn, turn)
     return ChatReply(session_id=session_id, **answer.model_dump())
 
 

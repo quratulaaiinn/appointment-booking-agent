@@ -7,6 +7,7 @@ from google import genai
 from google.genai import types
 
 import llm
+import monitoring
 from llm import LLMError, MessageReader
 
 pytestmark = pytest.mark.anyio
@@ -64,3 +65,15 @@ async def test_a_slow_answer_is_given_up(monkeypatch):
     monkeypatch.setattr(llm, "TIME_LIMIT", 0.1)
     with pytest.raises(LLMError):
         await reader_with(hang).read("hello", "")
+
+
+async def test_token_use_is_counted_for_the_turn():
+    def handler(request):
+        answer = gemini_answer('{"intent": "check"}')
+        body = json.loads(answer.content)
+        body["usageMetadata"] = {"promptTokenCount": 310, "candidatesTokenCount": 12, "thoughtsTokenCount": 40}
+        return httpx2.Response(200, json=body)
+
+    with monitoring.track_turn() as turn:
+        await reader_with(handler).read("what is free tomorrow?", "")
+    assert (turn.gemini_calls, turn.input_tokens, turn.output_tokens) == (1, 310, 52)

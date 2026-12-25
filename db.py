@@ -37,6 +37,21 @@ MIGRATIONS = [
         "UPDATE bookings SET event_id = lower(hex(randomblob(16)))",
         "CREATE TABLE busy_times (start_utc TEXT NOT NULL, end_utc TEXT NOT NULL)",
     ],
+    [
+        # What each chat turn took, for /stats. It holds no message text and no phone numbers.
+        """
+        CREATE TABLE turns (
+            at TEXT NOT NULL,
+            milliseconds INTEGER NOT NULL,
+            gemini_calls INTEGER NOT NULL,
+            input_tokens INTEGER NOT NULL,
+            output_tokens INTEGER NOT NULL,
+            tools TEXT NOT NULL,
+            error TEXT
+        )
+        """,
+        "CREATE INDEX turns_by_time ON turns (at)",
+    ],
 ]
 
 

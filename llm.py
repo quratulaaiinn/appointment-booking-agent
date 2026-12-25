@@ -5,6 +5,7 @@ from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
 
+import monitoring
 from schemas import Understanding
 
 # Longest wait for one message, retries included.
@@ -52,6 +53,10 @@ class MessageReader:
             raise LLMError(f"Gemini returned {error.code} {error.status}") from error
         except (httpx2.HTTPError, TimeoutError) as error:
             raise LLMError(f"Could not reach Gemini: {type(error).__name__}") from error
+        usage = response.usage_metadata or types.GenerateContentResponseUsageMetadata()
+        # Thinking tokens are billed as output.
+        output_tokens = (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
+        monitoring.record_gemini(usage.prompt_token_count or 0, output_tokens)
         try:
             return Understanding.model_validate_json(response.text or "")
         except ValidationError as error:

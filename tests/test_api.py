@@ -103,3 +103,21 @@ def test_the_page_is_served_without_hiding_the_api():
         assert customer.get("/app.js").status_code == 200
         assert customer.get("/.env").status_code == 404
         assert customer.get("/slots", params={"day": "2026-12-22"}).status_code == 401
+
+
+def test_each_chat_turn_shows_in_stats(client):
+    app.state.agent = EchoAgent()
+    client.post("/chat", json={"message": "hello"})
+    client.post("/chat", json={"message": "again"})
+    stats = client.get("/stats").json()
+    assert stats["chat"]["turns"] == 2 and stats["chat"]["crash_rate"] == 0
+    assert client.get("/stats", params={"hours": 0}).status_code == 422
+
+
+def test_stats_need_the_key_and_health_does_not():
+    with TestClient(app) as anonymous:
+        assert anonymous.get("/stats").status_code == 401
+        health = anonymous.get("/health")
+        assert health.status_code == 200
+        assert health.json() == {"status": "ok", "chat": False, "calendar": False}
+
