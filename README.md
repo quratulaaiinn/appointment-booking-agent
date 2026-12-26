@@ -4,9 +4,9 @@
 
 I built an AI booking agent for a clinic front desk. Customers book, reschedule and cancel visits by chat in English, Urdu or Roman Urdu. A LangGraph agent uses Gemini only to read each message into a typed schema, reaches the bookings through an MCP server, and asks the customer to confirm before every change. Booking rules run in SQLite transactions that make double booking impossible, and every booking is mirrored to Google Calendar.
 
-I evaluated task success, safety, latency, reliability and token cost on a prepared set of 28 conversations run against the real agent and Gemini, load-tested the REST API with concurrent requests, and deployed it on Render as a Docker container with structured logs and a stats endpoint for monitoring.
+I evaluated task success, safety, latency, reliability and token cost on a prepared set of 28 conversations run against the real agent and Gemini, load-tested the REST API with concurrent requests, and deployed it on Render as a Docker container, with structured logs, a stats endpoint and uptime checks for monitoring.
 
-**Live demo:** https://appointment-booking-agent-z9oq.onrender.com. It runs on a free plan, so the first visit after a quiet spell can take a minute. Google Calendar is off there, and the demo bookings are cleared whenever the server restarts.
+**Live demo:** https://appointment-booking-agent-z9oq.onrender.com. Please use a made-up name and phone number. It runs on Render's free plan with Google Calendar off, and the demo bookings are cleared whenever the server restarts.
 
 **Built with** Python 3.12, FastAPI, LangGraph, Gemini API, Model Context Protocol, SQLite, Google Calendar API, Docker, Render, GitHub Actions and pytest.
 
@@ -86,7 +86,7 @@ Every chat message is measured: time taken, Gemini calls and tokens, tools calle
           "tools": ["check_availability"], "error": null}}
 ```
 
-`GET /health` needs no key. `GET /stats?hours=24` needs the API key and sums up the turns and bookings of that window:
+`GET /health` needs no key. On the live demo, UptimeRobot calls it every 5 minutes and emails me if it fails. `GET /stats?hours=24` needs the API key and sums up the turns and bookings of that window:
 
 ```json
 {"hours": 24,
@@ -137,11 +137,17 @@ The 170 tests need no network or keys: Gemini is replaced by a fake reader, the 
 
 ## Deployment
 
-The `Dockerfile` builds one container that serves the page, the API and the MCP server on the port the platform sets in `PORT` (7860 by default), running as a non-root user. `GEMINI_API_KEY` and `API_KEY` come from the platform's secrets, never from the image, and `.dockerignore` keeps `.env` and the Google key out of it. Behind a proxy, `/chat` still counts 20 messages a minute per visitor, so one person cannot use up the Gemini quota. The live demo runs this image on Render's free plan, with `/health` as its health check.
+The live demo runs on Render's free plan, built from the `Dockerfile` in this repository.
 
-## Limits
+- One container serves the page, the API and the MCP server on the port Render sets in `PORT` (7860 by default), running as a non-root user.
+- `GEMINI_API_KEY` and `API_KEY` are set in Render's environment settings, never in the image, and `.dockerignore` keeps `.env` and the Google key out of it.
+- Render uses `/health` as its health check. UptimeRobot calls the same endpoint every 5 minutes, which also keeps the free instance from going to sleep.
+- Behind Render's proxy, `/chat` still counts 20 messages a minute per visitor, so one person cannot use up the Gemini quota.
 
-- One business and one server process. SQLite takes one write at a time, which is plenty for a clinic but not for a large booking site.
-- The phone number is the only proof of who a customer is.
-- Gemini's free tier has a per-minute quota and may use the text it receives, so only test data should be sent to it.
-- No reminders, payments or voice.
+## Next steps
+
+- **More than one server.** SQLite takes one write at a time, which is plenty for one clinic. Postgres would let several server processes take bookings at once.
+- **A stronger customer check.** A one-time code by SMS or WhatsApp, so a phone number alone is not enough to change a booking.
+- **Reminders and payments.** A message the day before each visit, and an optional deposit when booking.
+- **Voice.** Push-to-talk on the web page, using the same agent.
+- **A paid Gemini tier.** No per-minute quota, so the evaluation needs no pause, and real customer messages can be sent because the paid tier does not use them to improve Google's models.
